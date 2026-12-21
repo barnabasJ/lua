@@ -1031,7 +1031,9 @@ defmodule Lua.Parser do
   defp parse_paren_expr([{:delimiter, :lparen, pos} | rest]) do
     case parse_expr(rest) do
       {:ok, expr, rest2} ->
-        case expect_closing(rest2, :rparen, :lparen, pos) do
+        # A comment is whitespace in Lua, so one may sit between the inner
+        # expression and the closing paren (e.g. `(x -- note\n)`).
+        case expect_closing(skip_comments(rest2), :rparen, :lparen, pos) do
           {:ok, rest3} ->
             {:ok, wrap_paren(expr, pos), rest3}
 

@@ -512,6 +512,65 @@ defmodule Lua.Parser.CommentTest do
     end
   end
 
+  describe "comments before the closing paren of a parenthesized expression" do
+    # A comment is whitespace in Lua, so it may sit between the inner
+    # expression and the `)` that closes a parenthesized expression.
+
+    test "trailing line comment before a closing paren on the next line" do
+      code = "return (true -- trailing comment\n)"
+
+      assert {:ok, %Lua.Chunk{}} = Lua.parse_chunk(code)
+      assert {[true], _} = Lua.eval!(code)
+    end
+
+    test "long comment and consecutive comments before the closing paren" do
+      assert {:ok, %Lua.Chunk{}} = Lua.parse_chunk("return (1 + 2 --[[ note ]])")
+      assert {[3], _} = Lua.eval!("return (1 + 2 --[[ note ]])")
+
+      code = """
+      return (
+        40 + 2 -- first
+        -- second
+      )
+      """
+
+      assert {:ok, %Lua.Chunk{}} = Lua.parse_chunk(code)
+      assert {[42], _} = Lua.eval!(code)
+    end
+
+    test "a commented parenthesized call still adjusts to one value" do
+      code = """
+      local function two() return 1, 2 end
+      return (two() -- note
+      )
+      """
+
+      assert {:ok, %Lua.Chunk{}} = Lua.parse_chunk(code)
+      assert {[1], _} = Lua.eval!(code)
+    end
+
+    test "controls without a comment keep their results" do
+      assert {[true], _} = Lua.eval!("return (true)")
+
+      code = "local function two() return 1, 2 end\n"
+      assert {[1], _} = Lua.eval!(code <> "return (two())")
+      assert {[1, 2], _} = Lua.eval!(code <> "return two()")
+    end
+
+    test "malformed closing syntax after a comment is a parse error" do
+      for code <- [
+            # The line comment swallows the `)` on the same line.
+            "return (true -- )",
+            "return (true -- note\n",
+            "return (true -- note\n]",
+            "return (true, false -- note\n)",
+            "return (-- note\n)"
+          ] do
+        assert {:error, %Lua.CompilerException{}} = Lua.parse_chunk(code)
+      end
+    end
+  end
+
   # Recursively check whether a parsed AST contains any raw
   # `{:comment, ...}` lexer tuple as a sub-term, ignoring the Meta
   # `comments` field where they're legitimately stored as maps.

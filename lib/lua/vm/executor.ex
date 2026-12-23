@@ -498,9 +498,6 @@ defmodule Lua.VM.Executor do
           table = Map.fetch!(state.tables, id)
           Table.length(table)
 
-        v when is_binary(v) ->
-          byte_size(v)
-
         v when is_list(v) ->
           length(v)
 
